@@ -3,28 +3,25 @@
 
 ## Overview
 
-The Portfolio Construction & Risk Intelligence Engine is a modular quantitative investment research platform.
+The Portfolio Performance & Risk Analyzer is a modular Python application for
+historical portfolio performance and risk analysis.
 
-It separates data ingestion, portfolio management, financial analytics, risk measurement, optimization, backtesting, scenario analysis and reporting.
+It separates market-data retrieval, validation, portfolio calculations,
+performance analytics, risk analytics, and presentation.
 
 ## Core Modules
 
 - data: Market data ingestion, normalization and validation.
-- portfolio: Portfolio definitions, holdings and constraints.
-- analytics: Performance measurement and attribution.
+- portfolio: Portfolio return and volatility calculations.
+- analytics: Asset returns and performance measurement.
 - risk: Portfolio risk measurement and risk contribution.
-- optimization: Mathematical portfolio allocation.
-- backtesting: Historical portfolio simulation.
-- scenarios: Stress testing and scenario analysis.
-- reporting: Research outputs and reproducibility.
-- api: Application programming interface.
-- database: Persistent storage.
+- engine: Integration of retrieval, validation, analytics, and risk outputs.
+- Streamlit UI: Interactive visualization of engine results (to be added).
 
 ## Design Principles
 
 1. Separate financial calculations from the user interface.
 2. Make calculations independently testable.
 3. Record data sources and assumptions.
-4. Avoid look-ahead bias in backtesting.
-5. Keep optimization constraints explicit.
-6. Make results reproducible.
+4. Preserve labels and dates through calculations.
+5. Make results reproducible and independently testable.

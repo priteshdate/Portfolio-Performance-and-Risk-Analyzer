@@ -1,2 +1,5 @@
-# portfolio-construction-risk-intelligence
-Quantitative investment research platform for portfolio construction, optimization, risk analytics and backtesting.
+# Portfolio Performance & Risk Analyzer
+
+Python application for Yahoo Finance price retrieval, portfolio performance
+measurement, risk analytics, asset-level risk contribution, and a forthcoming
+Streamlit interface.

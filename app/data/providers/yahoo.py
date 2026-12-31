@@ -78,4 +78,13 @@ class YahooFinanceProvider(MarketDataProvider):
         prices = prices.sort_index()
         prices.columns.name = None
 
+        # NSE and BSE can have different holiday calendars. Keep only trading
+        # dates available for every selected asset so one exchange's holiday
+        # does not make the whole portfolio fail validation.
+        prices = prices.dropna(how="any")
+        if prices.empty:
+            raise ValueError(
+                f"No common trading dates with prices for ticker(s): {symbols}."
+            )
+
         return prices

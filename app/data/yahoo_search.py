@@ -45,13 +45,19 @@ def search_stocks(query: str, limit: int = 10) -> tuple[StockSearchResult, ...]:
     except Exception as error:
         logger.exception("Yahoo instrument search failed for query %r", normalized)
         raise RuntimeError(f"Stock search failed for '{normalized}': {error}") from error
-    results = []
+    # Yahoo commonly returns NSE listings before their BSE counterparts. Build
+    # exchange buckets first so the result limit does not hide all BSE matches.
+    exchange_results = {"NSE": [], "BSE": []}
     seen = set()
     for quote in quotes or ():
         result = _normalize_quote(quote)
         if result is not None and result.ticker not in seen:
-            results.append(result)
+            exchange_results[result.exchange].append(result)
             seen.add(result.ticker)
-            if len(results) >= limit:
-                break
+
+    results = []
+    while len(results) < limit and any(exchange_results.values()):
+        for exchange in ("NSE", "BSE"):
+            if exchange_results[exchange] and len(results) < limit:
+                results.append(exchange_results[exchange].pop(0))
     return tuple(results)

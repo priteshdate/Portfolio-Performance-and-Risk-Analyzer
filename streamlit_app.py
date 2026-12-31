@@ -57,8 +57,8 @@ def _chart(fig: go.Figure) -> None:
 
 @st.cache_data(show_spinner=False)
 def _run_analysis(symbols: tuple[str, ...], weights: tuple[float, ...], start: str,
-                  end: str, benchmark: str | None) -> PortfolioAnalysis:
-    return analyze_portfolio(list(symbols), pd.Series(weights, index=symbols), start, end, benchmark)
+                  end: str) -> PortfolioAnalysis:
+    return analyze_portfolio(list(symbols), pd.Series(weights, index=symbols), start, end)
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -74,15 +74,11 @@ def _metric_card(label: str, value: str, positive: bool | None = None) -> None:
                 f'<div class="kpi-value {cls}">{value}</div></div>', unsafe_allow_html=True)
 
 
-def _performance_chart(analysis: PortfolioAnalysis, benchmark: bool = False) -> go.Figure:
+def _performance_chart(analysis: PortfolioAnalysis) -> go.Figure:
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=analysis.cumulative_returns.index,
                              y=analysis.cumulative_returns * 100,
                              name="Portfolio", line={"color": BLUE, "width": 2.5}))
-    if benchmark and analysis.benchmark:
-        b = analysis.benchmark
-        fig.add_trace(go.Scatter(x=b.cumulative_returns.index, y=b.cumulative_returns * 100,
-                                 name=b.symbol, line={"color": "#d7a8ff", "width": 2}))
     fig.update_layout(yaxis_title="Cumulative return (%)")
     return fig
 
@@ -109,17 +105,21 @@ def main() -> None:
                                  key=f"suggest_{stock.ticker}", use_container_width=True):
                         if not any(asset["symbol"] == stock.ticker for asset in st.session_state.assets):
                             st.session_state.assets.append({"name": stock.name, "symbol": stock.ticker,
-                                                             "exchange": stock.exchange, "weight": 0.0})
+                                                             "exchange": stock.exchange, "amount": 0.0})
                         st.session_state.add_asset_open = False
                         st.rerun()
             else:
                 st.caption("No matching NSE/BSE equity found.")
         remove = None
         for i, asset in enumerate(st.session_state.assets):
+            # Migrate an asset saved by an earlier session to the amount-based UI.
+            if "amount" not in asset:
+                asset["amount"] = 0.0
             cols = st.columns([2.1, 1.2, .45])
             cols[0].markdown(f"**{asset.get('name', asset['symbol'])}**  \n`{asset['symbol']}` · {asset.get('exchange', '')}")
-            asset["weight"] = cols[1].number_input("Weight %", min_value=0.0, max_value=100.0,
-                                                    value=float(asset["weight"]), step=1.0, key=f"weight_{i}")
+            asset["amount"] = cols[1].number_input("Investment amount", min_value=0.0,
+                                                    value=float(asset["amount"]), step=1000.0,
+                                                    key=f"amount_{i}")
             if cols[2].button("×", key=f"remove_{i}"):
                 remove = i
         if remove is not None:
@@ -134,22 +134,22 @@ def main() -> None:
         today = date.today()
         start = st.date_input("Start date", today - timedelta(days=5 * 365), max_value=today)
         end = st.date_input("End date", today, max_value=today)
-        benchmark = st.text_input("Benchmark (optional)", "").strip().upper() or None
         analyze = st.button("Analyze Portfolio", type="primary", use_container_width=True)
 
     current_signature = (tuple(a["symbol"] for a in st.session_state.assets),
-                         tuple(a["weight"] for a in st.session_state.assets), str(start), str(end), benchmark)
+                         tuple(a["amount"] for a in st.session_state.assets), str(start), str(end))
     if st.session_state.get("analysis_signature") != current_signature:
         st.session_state.pop("analysis", None)
 
     if analyze:
         symbols = [a["symbol"] for a in st.session_state.assets]
-        weights = [a["weight"] for a in st.session_state.assets]
+        amounts = [a["amount"] for a in st.session_state.assets]
+        total_amount = sum(amounts)
         errors = []
         if any(not symbol for symbol in symbols): errors.append("Every asset needs a symbol.")
         if len(set(symbols)) != len(symbols): errors.append("Asset symbols must be unique.")
-        if any(weight <= 0 for weight in weights): errors.append("All weights must be positive.")
-        if abs(sum(weights) - 100.0) > 1e-6: errors.append("Weights must sum to 100%.")
+        if any(amount <= 0 for amount in amounts): errors.append("All investment amounts must be positive.")
+        if total_amount <= 0: errors.append("Enter at least one investment amount greater than zero.")
         if start >= end: errors.append("Start date must be earlier than end date.")
         if errors:
             if analyze:
@@ -158,8 +158,8 @@ def main() -> None:
             return
         try:
             with st.spinner("Fetching historical prices and calculating analytics…"):
-                st.session_state.analysis = _run_analysis(tuple(symbols), tuple(w / 100 for w in weights),
-                                                          str(start), str(end), benchmark)
+                weights = tuple(amount / total_amount for amount in amounts)
+                st.session_state.analysis = _run_analysis(tuple(symbols), weights, str(start), str(end))
                 st.session_state.analysis_signature = current_signature
         except (RuntimeError, ValueError) as error:
             st.error(str(error))
@@ -191,21 +191,10 @@ def main() -> None:
                          for s in analysis.symbols])
         _chart(fig)
         st.dataframe(analysis.prices, use_container_width=True)
-        if analysis.benchmark:
-            st.caption(f"Benchmark: {analysis.benchmark.symbol}")
-            st.dataframe(analysis.benchmark.prices, use_container_width=True)
     with performance:
-        if not analysis.benchmark:
-            st.info("Select a benchmark to enable relative performance analysis.")
-        else:
-            b = analysis.benchmark
-            _chart(_performance_chart(analysis, True))
-            rows = {"Portfolio": [analysis.total_return, analysis.cagr], b.symbol: [b.total_return,
-                    calculate_cagr(b.returns)]}
-            st.dataframe(pd.DataFrame(rows, index=["Total return", "CAGR"]).map(_pct), use_container_width=True)
-            c1, c2 = st.columns(2)
-            c1.metric("Beta", _num(b.beta))
-            c2.metric("Excess return", _pct(b.excess_returns.sum()), delta_color="normal")
+        st.info("Performance analysis is based on the portfolio only.")
+        rows = {"Portfolio": [analysis.total_return, analysis.cagr]}
+        st.dataframe(pd.DataFrame(rows, index=["Total return", "CAGR"]).map(_pct), use_container_width=True)
     with risk:
         cols = st.columns(6)
         for col, label, value in zip(cols, ["Volatility", "Sharpe", "Sortino", "Max drawdown", "Historical VaR", "Historical CVaR"],
